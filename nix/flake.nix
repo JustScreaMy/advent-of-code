@@ -22,20 +22,38 @@
         let
           overlays = [ (import rust-overlay) ];
           pkgs = import nixpkgs { inherit system overlays; };
+          nativeDeps = with pkgs; [ pkg-config openssl zlib libyaml ];
+          libPath = pkgs.lib.makeLibraryPath (nativeDeps ++ [ pkgs.stdenv.cc.cc.lib ]);
         in
-        let
+        rec {
           rust = pkgs.mkShell {
-            buildInputs = with pkgs; [
-              (rust-bin.${rustChannel}.latest.default.override {
+            packages = [
+              (pkgs.rust-bin.${rustChannel}.latest.default.override {
                 extensions = [ "rust-src" "rust-analyzer" ];
               })
-            ];
+            ] ++ nativeDeps;
           };
-          python = pkgs.mkShell { buildInputs = [ pkgs.python313 pkgs.uv ]; };
-          ruby = pkgs.mkShell { buildInputs = [ pkgs.ruby_3_4 ]; };
-        in
-        {
-          inherit rust python ruby;
+
+          python = pkgs.mkShell {
+            packages = [ pkgs.python313 pkgs.uv ] ++ nativeDeps;
+            env = {
+              UV_PYTHON = "${pkgs.python313}/bin/python";
+              UV_PYTHON_DOWNLOADS = "never";
+            };
+            shellHook = ''
+              export LD_LIBRARY_PATH="${libPath}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+              export UV_PROJECT_ENVIRONMENT="$PWD/.venv"
+            '';
+          };
+
+          ruby = pkgs.mkShell {
+            packages = [ pkgs.ruby_3_4 pkgs.bundler ] ++ nativeDeps;
+            shellHook = ''
+              export GEM_HOME="$PWD/.gems"
+              export PATH="$GEM_HOME/bin:$PATH"
+            '';
+          };
+
           default = rust;
         });
     };

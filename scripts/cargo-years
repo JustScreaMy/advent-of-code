@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Provisioned by Claude (claude-sonnet-5-5)
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+
+for manifest in "$root"/*/Cargo.toml; do
+  [ -f "$manifest" ] || continue
+  cargo "$1" --manifest-path "$manifest" "${@:2}"
+done

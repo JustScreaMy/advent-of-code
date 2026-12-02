@@ -1,3 +1,6 @@
 target/
 .direnv/
 input.txt
+.venv/
+.gems/
+__pycache__/

@@ -1,0 +1,37 @@
+default_install_hook_types: [pre-commit, commit-msg]
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+
+  - repo: https://github.com/google/yamlfmt
+    rev: v0.21.0
+    hooks:
+      - id: yamlfmt
+
+  - repo: local
+    hooks:
+      - id: rustfmt
+        name: rustfmt
+        language: system
+        entry: scripts/cargo-years fmt --all
+        files: \.rs$
+        pass_filenames: false
+      - id: clippy
+        name: clippy
+        language: system
+        entry: scripts/cargo-years clippy --all-targets -- -D warnings
+        files: \.(rs|toml)$
+        pass_filenames: false
+      - id: commit-msg-format
+        name: "commit message format (<year>-<day>: <text>)"
+        language: system
+        entry: scripts/check-commit-msg
+        stages: [commit-msg]
