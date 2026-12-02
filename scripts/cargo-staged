@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Usage: cargo-staged <fmt|clippy> <files...>
+set -euo pipefail
+
+cmd=$1
+shift
+
+find_up() {
+  local d=$1
+  while [ "$d" != "." ] && [ "$d" != "/" ]; do
+    if [ -f "$d/Cargo.toml" ] && grep -q "^\[$2\]" "$d/Cargo.toml"; then
+      echo "$d"
+      return
+    fi
+    d=$(dirname "$d")
+  done
+}
+
+declare -A ws_files ws_pkgs
+
+for f in "$@"; do
+  dir=$(dirname "$f")
+  ws=$(find_up "$dir" workspace)
+  [ -n "$ws" ] || continue
+
+  case "$cmd" in
+    fmt)
+      [[ $f == *.rs ]] && ws_files[$ws]+="$f"$'\n'
+      ;;
+    clippy)
+      pkg_dir=$(find_up "$dir" package)
+      if [ -z "$pkg_dir" ]; then
+        ws_pkgs[$ws]="--workspace"
+      elif [ "${ws_pkgs[$ws]:-}" != "--workspace" ]; then
+        name=$(sed -n 's/^name *= *"\(.*\)"/\1/p' "$pkg_dir/Cargo.toml" | head -n1)
+        ws_pkgs[$ws]+=" -p $name"
+      fi
+      ;;
+  esac
+done
+
+case "$cmd" in
+  fmt)
+    for ws in "${!ws_files[@]}"; do
+      edition=$(sed -n 's/^edition *= *"\(.*\)"/\1/p' "$ws/Cargo.toml" | head -n1)
+      mapfile -t files < <(printf '%s' "${ws_files[$ws]}")
+      rustfmt --edition "${edition:-2024}" "${files[@]}"
+    done
+    ;;
+  clippy)
+    for ws in "${!ws_pkgs[@]}"; do
+      # shellcheck disable=SC2086
+      cargo clippy --manifest-path "$ws/Cargo.toml" --all-targets ${ws_pkgs[$ws]} -- -D warnings
+    done
+    ;;
+  *)
+    echo "unknown command: $cmd" >&2
+    exit 1
+    ;;
+esac
