@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Provisioned by Claude (claude-sonnet-5-5)
+set -euo pipefail
+
+year=${1:?usage: new-year <year> <lang>}
+lang=${2:?usage: new-year <year> <lang>}
+root=$(cd "$(dirname "$0")/.." && pwd)
+dir="$root/$year"
+tpl="$root/scripts/templates/$lang/year"
+
+[ ! -e "$dir" ] || { echo "$dir already exists" >&2; exit 1; }
+[ -d "$tpl" ] || { echo "no template for '$lang' (have: $(ls "$root/scripts/templates" | tr '\n' ' '))" >&2; exit 1; }
+
+cp -r "$tpl" "$dir"
+find "$dir" -type f -exec sed -i "s/{{year}}/$year/g" {} +
+echo "$lang" > "$dir/.lang"
+echo "use flake ../nix#$lang" > "$dir/.envrc"
+
+grep -q "^ *$lang = " "$root/nix/flake.nix" ||
+  echo "warning: nix/flake.nix has no '$lang' devShell yet" >&2
+
+echo "created $dir ($lang); run: direnv allow $year"

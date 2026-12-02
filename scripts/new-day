@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Provisioned by Claude (claude-sonnet-5-5)
+set -euo pipefail
+
+year=${1:?usage: new-day <year> <day> [lang]}
+day=$(printf '%02d' "$((10#${2:?usage: new-day <year> <day> [lang]}))")
+root=$(cd "$(dirname "$0")/.." && pwd)
+dir="$root/$year/day$day"
+
+[ -d "$root/$year" ] || { echo "no such year: $year" >&2; exit 1; }
+[ ! -e "$dir" ] || { echo "$dir already exists" >&2; exit 1; }
+
+if [ -n "${3:-}" ]; then
+  lang=$3
+elif [ -f "$root/$year/.lang" ]; then
+  lang=$(tr -d '[:space:]' < "$root/$year/.lang")
+elif [ -f "$root/$year/Cargo.toml" ]; then
+  lang=rust
+else
+  echo "unknown language for $year: pass it as 3rd arg or write it to $year/.lang" >&2
+  exit 1
+fi
+
+tpl="$root/scripts/templates/$lang/day"
+[ -d "$tpl" ] || { echo "no template for '$lang' (have: $(ls "$root/scripts/templates" | tr '\n' ' '))" >&2; exit 1; }
+
+cp -r "$tpl" "$dir"
+find "$dir" -type f -exec sed -i "s/{{day}}/$day/g" {} +
+touch "$dir/input.txt"
+
+echo "created $dir ($lang)"
