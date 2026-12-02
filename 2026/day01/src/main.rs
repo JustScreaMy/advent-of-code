@@ -15,14 +15,14 @@ fn part1(input: &str) -> u64 {
     let mut counts = parse_input(input);
 
     counts.sort_unstable_by_key(|(_, b)| Reverse(*b));
-    counts.iter().take(3).map(|&(id, _)| id as u64).product()
+    counts.iter().take(3).map(|&(id, _)| id).product()
 }
 
 fn part2(input: &str) -> u64 {
     let mut counts = parse_input(input);
 
     counts.sort_unstable_by_key(|(_, b)| *b);
-    counts.iter().take(3).map(|&(id, _)| id as u64).product()
+    counts.iter().take(3).map(|&(id, _)| id).product()
 }
 
 fn main() {
