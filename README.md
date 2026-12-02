@@ -6,6 +6,8 @@ My solutions to [Advent of Code](https://adventofcode.com).
 | ---- | -------- |
 | [2026](2026) | Rust |
 
+> Not done: ☐ Done: ✅
+
 ## 2026
 
 | Day | Part 1 | Part 2 |
