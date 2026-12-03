@@ -3,6 +3,7 @@ use std::{
     io::{self, IsTerminal, Write},
     os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
+    process::Command,
 };
 
 const USER_AGENT: &str = "aoc-input-fetcher (personal puzzle solver)";
@@ -28,20 +29,48 @@ fn fetch(dir: &Path) -> String {
     let year = dir_name(dir.parent().expect("day folder has no parent"));
     let url = format!("https://adventofcode.com/{year}/day/{day}/input");
 
-    let mut response = ureq::get(&url)
-        .header("Cookie", format!("session={}", session()))
+    if let Ok(token) = env::var("AOC_SESSION")
+        && !token.trim().is_empty()
+    {
+        return get(&url, token.trim()).expect("AOC_SESSION was rejected");
+    }
+
+    let file = session_file();
+    let stored = fs::read_to_string(&file).unwrap_or_default();
+    if !stored.trim().is_empty()
+        && let Some(body) = get(&url, stored.trim())
+    {
+        return body;
+    }
+    loop {
+        let token = prompt(&file);
+        if let Some(body) = get(&url, &token) {
+            save(&file, &token);
+            return body;
+        }
+    }
+}
+
+/// Returns None when the session is rejected.
+fn get(url: &str, token: &str) -> Option<String> {
+    let result = ureq::get(url)
+        .header("Cookie", format!("session={token}"))
         .header("User-Agent", USER_AGENT)
-        .call()
-        .unwrap_or_else(|e| {
-            panic!(
-                "fetching {url} failed: {e} (expired session? delete {})",
-                session_file().display()
-            )
-        });
-    response
-        .body_mut()
-        .read_to_string()
-        .expect("cannot read response body")
+        .call();
+    match result {
+        Ok(mut response) => Some(
+            response
+                .body_mut()
+                .read_to_string()
+                .expect("cannot read response body"),
+        ),
+        Err(ureq::Error::StatusCode(404)) => panic!("{url} returned 404: puzzle not unlocked yet?"),
+        Err(ureq::Error::StatusCode(code)) => {
+            eprintln!("AoC rejected the session (HTTP {code}), probably expired");
+            None
+        }
+        Err(e) => panic!("fetching {url} failed: {e}"),
+    }
 }
 
 fn dir_name(dir: &Path) -> &str {
@@ -60,41 +89,41 @@ fn session_file() -> PathBuf {
     config.join("aoc/session")
 }
 
-fn session() -> String {
-    if let Ok(token) = env::var("AOC_SESSION") {
-        return token.trim().to_string();
-    }
-    let file = session_file();
-    if let Ok(token) = fs::read_to_string(&file) {
-        return token.trim().to_string();
-    }
+fn prompt(file: &Path) -> String {
     if !io::stdin().is_terminal() {
         panic!(
-            "no AoC session: set AOC_SESSION or save the cookie to {}",
+            "no valid AoC session: set AOC_SESSION or save the cookie to {}",
             file.display()
         );
     }
+    loop {
+        let _ = Command::new("stty").arg("-echo").status();
+        eprint!("AoC session cookie (from your browser): ");
+        io::stderr().flush().ok();
+        let mut line = String::new();
+        let read = io::stdin().read_line(&mut line);
+        let _ = Command::new("stty").arg("echo").status();
+        eprintln!();
+        if read.expect("cannot read stdin") == 0 {
+            panic!("no session given");
+        }
+        if !line.trim().is_empty() {
+            return line.trim().to_string();
+        }
+    }
+}
 
-    eprint!("AoC session cookie (from your browser): ");
-    io::stderr().flush().ok();
-    let mut token = String::new();
-    io::stdin()
-        .read_line(&mut token)
-        .expect("cannot read stdin");
-    let token = token.trim().to_string();
-
+fn save(file: &Path, token: &str) {
     fs::create_dir_all(file.parent().unwrap()).expect("cannot create config dir");
-    let mut out = fs::OpenOptions::new()
+    fs::OpenOptions::new()
         .write(true)
         .create(true)
         .truncate(true)
         .mode(0o600)
-        .open(&file)
-        .expect("cannot save session");
-    out.write_all(token.as_bytes())
+        .open(file)
+        .and_then(|mut out| out.write_all(token.as_bytes()))
         .expect("cannot save session");
     eprintln!("saved to {}", file.display());
-    token
 }
 
 pub fn lines(input: &str) -> impl Iterator<Item = &str> {

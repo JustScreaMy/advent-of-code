@@ -19,13 +19,37 @@ module AoC
     day = File.basename(dir).delete_prefix("day").to_i
     year = File.basename(File.dirname(dir))
     uri = URI("https://adventofcode.com/#{year}/day/#{day}/input")
-    response = Net::HTTP.get_response(
-      uri, { "Cookie" => "session=#{session}", "User-Agent" => USER_AGENT }
-    )
-    unless response.is_a?(Net::HTTPSuccess)
-      abort "fetching #{uri} failed: #{response.code} (expired session? delete #{session_file})"
+
+    token = ENV["AOC_SESSION"].to_s.strip
+    return get(uri, token) || abort("AOC_SESSION was rejected") unless token.empty?
+
+    token = File.exist?(session_file) ? File.read(session_file).strip : ""
+    data = get(uri, token) unless token.empty?
+    return data if data
+
+    loop do
+      token = prompt
+      next unless (data = get(uri, token))
+
+      FileUtils.mkdir_p(File.dirname(session_file))
+      File.write(session_file, token, perm: 0o600)
+      $stderr.puts "saved to #{session_file}"
+      return data
     end
-    response.body
+  end
+
+  # Returns nil when the session is rejected.
+  def self.get(uri, token)
+    response = Net::HTTP.get_response(
+      uri, { "Cookie" => "session=#{token}", "User-Agent" => USER_AGENT }
+    )
+    return response.body if response.is_a?(Net::HTTPSuccess)
+    abort "#{uri} returned 404: puzzle not unlocked yet?" if response.code == "404"
+
+    $stderr.puts "AoC rejected the session (HTTP #{response.code}), probably expired"
+    nil
+  rescue StandardError => e
+    abort "fetching #{uri} failed: #{e.message}"
   end
 
   def self.session_file
@@ -33,17 +57,17 @@ module AoC
     File.join(config, "aoc", "session")
   end
 
-  def self.session
-    return ENV["AOC_SESSION"].strip if ENV["AOC_SESSION"]
-    return File.read(session_file).strip if File.exist?(session_file)
-    abort "no AoC session: set AOC_SESSION or save the cookie to #{session_file}" unless $stdin.tty?
+  def self.prompt
+    abort "no valid AoC session: set AOC_SESSION or save the cookie to #{session_file}" unless $stdin.tty?
 
-    $stderr.print "AoC session cookie (from your browser): "
-    token = $stdin.noecho(&:gets).to_s.strip
-    $stderr.puts
-    FileUtils.mkdir_p(File.dirname(session_file))
-    File.write(session_file, token, perm: 0o600)
-    $stderr.puts "saved to #{session_file}"
+    token = ""
+    while token.empty?
+      $stderr.print "AoC session cookie (from your browser): "
+      line = $stdin.noecho(&:gets)
+      $stderr.puts
+      abort "no session given" if line.nil?
+      token = line.strip
+    end
     token
   end
 

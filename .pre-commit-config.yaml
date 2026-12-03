@@ -28,9 +28,10 @@ repos:
         language: system
         entry: scripts/cargo-staged clippy
         files: \.(rs|toml)$
+        exclude: ^scripts/templates/
         require_serial: true
       - id: commit-msg-format
-        name: "commit message format (<year>-<day>: <text>)"
+        name: "commit message format (<year>-<day>: <text> | meta: <text>)"
         language: system
         entry: scripts/check-commit-msg
         stages: [commit-msg]

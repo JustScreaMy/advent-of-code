@@ -1,22 +1,41 @@
-#!/usr/bin/env bash
-# Provisioned by Claude (claude-sonnet-5-5)
-set -euo pipefail
+#!/usr/bin/env python3
+import argparse
+import re
+import shutil
+import sys
+from pathlib import Path
 
-year=${1:?usage: new-year <year> <lang>}
-lang=${2:?usage: new-year <year> <lang>}
-root=$(cd "$(dirname "$0")/.." && pwd)
-dir="$root/$year"
-tpl="$root/scripts/templates/$lang/year"
+ROOT = Path(__file__).resolve().parent.parent
+TEMPLATES = ROOT / "scripts" / "templates"
 
-[ ! -e "$dir" ] || { echo "$dir already exists" >&2; exit 1; }
-[ -d "$tpl" ] || { echo "no template for '$lang' (have: $(ls "$root/scripts/templates" | tr '\n' ' '))" >&2; exit 1; }
 
-cp -r "$tpl" "$dir"
-find "$dir" -type f -exec sed -i "s/{{year}}/$year/g" {} +
-echo "$lang" > "$dir/.lang"
-echo "use flake ../nix#$lang" > "$dir/.envrc"
+def main():
+    langs = sorted(p.name for p in TEMPLATES.iterdir() if p.is_dir())
+    parser = argparse.ArgumentParser(description="Create a year folder from a language template.")
+    parser.add_argument("year", type=int)
+    parser.add_argument("lang", choices=langs)
+    args = parser.parse_args()
 
-grep -q "^ *$lang = " "$root/nix/flake.nix" ||
-  echo "warning: nix/flake.nix has no '$lang' devShell yet" >&2
+    if not 2015 <= args.year <= 2099:
+        parser.error("year must be between 2015 and 2099")
+    year = str(args.year)
+    dest = ROOT / year
+    if dest.exists():
+        sys.exit(f"{dest} already exists")
 
-echo "created $dir ($lang); run: direnv allow $year"
+    shutil.copytree(TEMPLATES / args.lang / "year", dest)
+    for f in dest.rglob("*"):
+        if f.is_file():
+            f.write_text(f.read_text().replace("{{year}}", year))
+    (dest / ".lang").write_text(f"{args.lang}\n")
+    (dest / ".envrc").write_text(f"use flake ../nix#{args.lang}\n")
+
+    flake = (ROOT / "nix" / "flake.nix").read_text()
+    if not re.search(rf"^\s*{re.escape(args.lang)} = ", flake, re.MULTILINE):
+        print(f"warning: nix/flake.nix has no '{args.lang}' devShell yet", file=sys.stderr)
+
+    print(f"created {dest} ({args.lang}); run: direnv allow {year}")
+
+
+if __name__ == "__main__":
+    main()

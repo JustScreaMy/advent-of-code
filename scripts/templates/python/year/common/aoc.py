@@ -1,6 +1,7 @@
 import getpass
 import os
 import sys
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -20,14 +21,41 @@ def read_input(script: str) -> str:
 def _fetch(day_dir: Path) -> str:
     day = int(day_dir.name.removeprefix("day"))
     url = f"https://adventofcode.com/{day_dir.parent.name}/day/{day}/input"
+
+    if token := os.environ.get("AOC_SESSION", "").strip():
+        if (data := _get(url, token)) is None:
+            sys.exit("AOC_SESSION was rejected")
+        return data
+
+    file = _session_file()
+    token = file.read_text().strip() if file.exists() else ""
+    if token and (data := _get(url, token)) is not None:
+        return data
+    while True:
+        token = _prompt(file)
+        if (data := _get(url, token)) is not None:
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.touch(mode=0o600)
+            file.write_text(token)
+            print(f"saved to {file}", file=sys.stderr)
+            return data
+
+
+def _get(url: str, token: str) -> str | None:
+    """Return the input, or None when the session is rejected."""
     request = urllib.request.Request(
-        url, headers={"Cookie": f"session={_session()}", "User-Agent": USER_AGENT}
+        url, headers={"Cookie": f"session={token}", "User-Agent": USER_AGENT}
     )
     try:
         with urllib.request.urlopen(request) as response:
             return response.read().decode()
-    except Exception as e:
-        sys.exit(f"fetching {url} failed: {e} (expired session? delete {_session_file()})")
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            sys.exit(f"{url} returned 404: puzzle not unlocked yet?")
+        print(f"AoC rejected the session (HTTP {e.code}), probably expired", file=sys.stderr)
+        return None
+    except urllib.error.URLError as e:
+        sys.exit(f"fetching {url} failed: {e.reason}")
 
 
 def _session_file() -> Path:
@@ -35,19 +63,15 @@ def _session_file() -> Path:
     return Path(config) / "aoc" / "session"
 
 
-def _session() -> str:
-    if token := os.environ.get("AOC_SESSION"):
-        return token.strip()
-    file = _session_file()
-    if file.exists():
-        return file.read_text().strip()
+def _prompt(file: Path) -> str:
     if not sys.stdin.isatty():
-        sys.exit(f"no AoC session: set AOC_SESSION or save the cookie to {file}")
-    token = getpass.getpass("AoC session cookie (from your browser): ").strip()
-    file.parent.mkdir(parents=True, exist_ok=True)
-    file.touch(mode=0o600)
-    file.write_text(token)
-    print(f"saved to {file}", file=sys.stderr)
+        sys.exit(f"no valid AoC session: set AOC_SESSION or save the cookie to {file}")
+    token = ""
+    while not token:
+        try:
+            token = getpass.getpass("AoC session cookie (from your browser): ").strip()
+        except EOFError:
+            sys.exit("no session given")
     return token
 
 

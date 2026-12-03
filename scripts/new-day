@@ -1,31 +1,51 @@
-#!/usr/bin/env bash
-# Provisioned by Claude (claude-sonnet-5-5)
-set -euo pipefail
+#!/usr/bin/env python3
+import argparse
+import shutil
+import sys
+from pathlib import Path
 
-year=${1:?usage: new-day <year> <day> [lang]}
-day=$(printf '%02d' "$((10#${2:?usage: new-day <year> <day> [lang]}))")
-root=$(cd "$(dirname "$0")/.." && pwd)
-dir="$root/$year/day$day"
+ROOT = Path(__file__).resolve().parent.parent
+TEMPLATES = ROOT / "scripts" / "templates"
 
-[ -d "$root/$year" ] || { echo "no such year: $year" >&2; exit 1; }
-[ ! -e "$dir" ] || { echo "$dir already exists" >&2; exit 1; }
 
-if [ -n "${3:-}" ]; then
-  lang=$3
-elif [ -f "$root/$year/.lang" ]; then
-  lang=$(tr -d '[:space:]' < "$root/$year/.lang")
-elif [ -f "$root/$year/Cargo.toml" ]; then
-  lang=rust
-else
-  echo "unknown language for $year: pass it as 3rd arg or write it to $year/.lang" >&2
-  exit 1
-fi
+def detect_lang(year_dir):
+    lang_file = year_dir / ".lang"
+    if lang_file.is_file():
+        return lang_file.read_text().strip()
+    if (year_dir / "Cargo.toml").is_file():
+        return "rust"
+    sys.exit(f"unknown language for {year_dir.name}: pass it as 3rd arg or write it to {year_dir.name}/.lang")
 
-tpl="$root/scripts/templates/$lang/day"
-[ -d "$tpl" ] || { echo "no template for '$lang' (have: $(ls "$root/scripts/templates" | tr '\n' ' '))" >&2; exit 1; }
 
-cp -r "$tpl" "$dir"
-find "$dir" -type f -exec sed -i "s/{{day}}/$day/g" {} +
-touch "$dir/input.txt"
+def main():
+    langs = sorted(p.name for p in TEMPLATES.iterdir() if p.is_dir())
+    parser = argparse.ArgumentParser(description="Create a day folder from the year's language template.")
+    parser.add_argument("year")
+    parser.add_argument("day", type=int)
+    parser.add_argument("lang", nargs="?", choices=langs)
+    args = parser.parse_args()
 
-echo "created $dir ($lang)"
+    if not 1 <= args.day <= 25:
+        parser.error("day must be between 1 and 25")
+    year_dir = ROOT / args.year
+    if not year_dir.is_dir():
+        sys.exit(f"no such year: {args.year}")
+    day = f"{args.day:02d}"
+    dest = year_dir / f"day{day}"
+    if dest.exists():
+        sys.exit(f"{dest} already exists")
+
+    lang = args.lang or detect_lang(year_dir)
+    if lang not in langs:
+        sys.exit(f"no template for '{lang}' (have: {' '.join(langs)})")
+
+    shutil.copytree(TEMPLATES / lang / "day", dest)
+    for f in dest.rglob("*"):
+        if f.is_file():
+            f.write_text(f.read_text().replace("{{day}}", day))
+    (dest / "input.txt").touch()
+    print(f"created {dest} ({lang})")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,15 +1,13 @@
-#!/usr/bin/env bash
-# Provisioned by Claude (claude-sonnet-5-5)
-set -euo pipefail
+#!/usr/bin/env python3
+import re
+import sys
+from pathlib import Path
 
-subject=$(head -n1 "$1")
+ALLOWED_PREFIXES = ("Merge ", "Revert ", "fixup! ", "squash! ")
+FORMAT = re.compile(r"(20\d{2}-(0[1-9]|1\d|2[0-5])|meta): \S.*")
 
-case $subject in
-  Merge\ * | Revert\ * | fixup!\ * | squash!\ *) exit 0 ;;
-esac
+lines = Path(sys.argv[1]).read_text().splitlines()
+subject = next((l for l in lines if l.strip() and not l.startswith("#")), "")
 
-if ! [[ $subject =~ ^20[0-9]{2}-(0[1-9]|1[0-2]|2[0-5]):\ [^[:space:]].*$ ]]; then
-  echo "bad commit message: '$subject'" >&2
-  echo "expected: <year>-<day>: <text>   e.g. 2026-03: solve part 1" >&2
-  exit 1
-fi
+if not subject.startswith(ALLOWED_PREFIXES) and not FORMAT.fullmatch(subject):
+    sys.exit(f"bad commit message: '{subject}'\nexpected: <year>-<day>: <text> or meta: <text>   e.g. 2026-03: solve part 1")

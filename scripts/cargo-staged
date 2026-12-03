@@ -1,60 +1,75 @@
-#!/usr/bin/env bash
-# Usage: cargo-staged <fmt|clippy> <files...>
-set -euo pipefail
+#!/usr/bin/env python3
+"""Usage: cargo-staged <fmt|clippy> <files...>"""
 
-cmd=$1
-shift
+import subprocess
+import sys
+import tomllib
+from collections import defaultdict
+from functools import cache
+from pathlib import Path
 
-find_up() {
-  local d=$1
-  while [ "$d" != "." ] && [ "$d" != "/" ]; do
-    if [ -f "$d/Cargo.toml" ] && grep -q "^\[$2\]" "$d/Cargo.toml"; then
-      echo "$d"
-      return
-    fi
-    d=$(dirname "$d")
-  done
-}
 
-declare -A ws_files ws_pkgs
+@cache
+def manifest(directory):
+    path = directory / "Cargo.toml"
+    return tomllib.loads(path.read_text()) if path.is_file() else {}
 
-for f in "$@"; do
-  dir=$(dirname "$f")
-  ws=$(find_up "$dir" workspace)
-  [ -n "$ws" ] || continue
 
-  case "$cmd" in
-    fmt)
-      [[ $f == *.rs ]] && ws_files[$ws]+="$f"$'\n'
-      ;;
-    clippy)
-      pkg_dir=$(find_up "$dir" package)
-      if [ -z "$pkg_dir" ]; then
-        ws_pkgs[$ws]="--workspace"
-      elif [ "${ws_pkgs[$ws]:-}" != "--workspace" ]; then
-        name=$(sed -n 's/^name *= *"\(.*\)"/\1/p' "$pkg_dir/Cargo.toml" | head -n1)
-        ws_pkgs[$ws]+=" -p $name"
-      fi
-      ;;
-  esac
-done
+def locate(file):
+    """Return the directories of the nearest workspace and package above file."""
+    package = None
+    for d in Path(file).parents:
+        if package is None and "package" in manifest(d):
+            package = d
+        if "workspace" in manifest(d):
+            return d, package
+    return None, package
 
-case "$cmd" in
-  fmt)
-    for ws in "${!ws_files[@]}"; do
-      edition=$(sed -n 's/^edition *= *"\(.*\)"/\1/p' "$ws/Cargo.toml" | head -n1)
-      mapfile -t files < <(printf '%s' "${ws_files[$ws]}")
-      rustfmt --edition "${edition:-2024}" "${files[@]}"
-    done
-    ;;
-  clippy)
-    for ws in "${!ws_pkgs[@]}"; do
-      # shellcheck disable=SC2086
-      cargo clippy --manifest-path "$ws/Cargo.toml" --all-targets ${ws_pkgs[$ws]} -- -D warnings
-    done
-    ;;
-  *)
-    echo "unknown command: $cmd" >&2
-    exit 1
-    ;;
-esac
+
+def fmt(files):
+    by_edition = defaultdict(list)
+    for f in files:
+        if not f.endswith(".rs"):
+            continue
+        workspace, package = locate(f)
+        edition = manifest(package)["package"].get("edition") if package else None
+        if not isinstance(edition, str):  # `edition.workspace = true`
+            edition = manifest(workspace)["workspace"].get("package", {}).get("edition") if workspace else None
+        by_edition[edition or "2024"].append(f)
+    return [["rustfmt", "--edition", edition, *fs] for edition, fs in by_edition.items()]
+
+
+def clippy(files):
+    packages = {}  # root dir -> package names, None means the whole workspace
+    for f in files:
+        workspace, package = locate(f)
+        root = workspace or package
+        if root is None:
+            continue
+        if package is None:
+            packages[root] = None
+        elif packages.setdefault(root, set()) is not None:
+            packages[root].add(manifest(package)["package"]["name"])
+
+    commands = []
+    for root, names in packages.items():
+        scope = ["--workspace"] if names is None else [arg for n in sorted(names) for arg in ("-p", n)]
+        commands.append(
+            ["cargo", "clippy", "--manifest-path", str(root / "Cargo.toml"), "--all-targets", *scope]
+            + ["--", "-D", "warnings"]
+        )
+    return commands
+
+
+def main():
+    commands = {"fmt": fmt, "clippy": clippy}
+    if len(sys.argv) < 2 or sys.argv[1] not in commands:
+        sys.exit(__doc__)
+    failed = False
+    for command in commands[sys.argv[1]](sys.argv[2:]):
+        failed |= subprocess.run(command).returncode != 0
+    sys.exit(failed)
+
+
+if __name__ == "__main__":
+    main()
