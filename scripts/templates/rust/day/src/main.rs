@@ -10,8 +10,8 @@ fn part2(input: &str) -> u64 {
 
 fn main() {
     let input = aoc::input(env!("CARGO_MANIFEST_DIR"));
-    println!("part 1: {}", part1(&input));
-    println!("part 2: {}", part2(&input));
+    aoc::run(1, part1, &input);
+    aoc::run(2, part2, &input);
 }
 
 #[cfg(test)]

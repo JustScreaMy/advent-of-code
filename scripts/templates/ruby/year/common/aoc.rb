@@ -15,6 +15,14 @@ module AoC
     data
   end
 
+  def self.run(part, input)
+    start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    answer = yield input
+    secs = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start
+    elapsed = secs < 1 ? format("%.3f ms", secs * 1000) : format("%.3f s", secs)
+    puts "part #{part}: #{answer} (#{elapsed})"
+  end
+
   def self.fetch(dir)
     day = File.basename(dir).delete_prefix("day").to_i
     year = File.basename(File.dirname(dir))

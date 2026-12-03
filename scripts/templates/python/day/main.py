@@ -26,5 +26,5 @@ def test_example2():
 
 if __name__ == "__main__":
     data = aoc.read_input(__file__)
-    print("part 1:", part1(data))
-    print("part 2:", part2(data))
+    aoc.run(1, part1, data)
+    aoc.run(2, part2, data)

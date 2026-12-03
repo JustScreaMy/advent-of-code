@@ -1,9 +1,12 @@
 use std::{
-    env, fs,
+    env,
+    fmt::Display,
+    fs,
     io::{self, IsTerminal, Write},
     os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     process::Command,
+    time::{Duration, Instant},
 };
 
 const USER_AGENT: &str = "aoc-input-fetcher (personal puzzle solver)";
@@ -19,6 +22,22 @@ pub fn input(day_dir: &str) -> String {
     let fetched = fetch(dir);
     fs::write(&path, &fetched).unwrap_or_else(|e| panic!("cannot write {}: {e}", path.display()));
     fetched
+}
+
+pub fn run<T: Display>(part: u8, solve: impl FnOnce(&str) -> T, input: &str) {
+    let start = Instant::now();
+    let answer = solve(input);
+    let elapsed = format_duration(start.elapsed());
+    println!("part {part}: {answer} ({elapsed})");
+}
+
+fn format_duration(duration: Duration) -> String {
+    let secs = duration.as_secs_f64();
+    if secs < 1.0 {
+        format!("{:.3} ms", secs * 1000.0)
+    } else {
+        format!("{secs:.3} s")
+    }
 }
 
 fn fetch(dir: &Path) -> String {

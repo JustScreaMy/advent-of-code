@@ -10,6 +10,6 @@ end
 
 if $PROGRAM_NAME == __FILE__
   input = AoC.input(__dir__)
-  puts "part 1: #{part1(input)}"
-  puts "part 2: #{part2(input)}"
+  AoC.run(1, input) { part1(_1) }
+  AoC.run(2, input) { part2(_1) }
 end

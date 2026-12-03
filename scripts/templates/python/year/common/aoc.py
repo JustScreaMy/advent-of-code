@@ -1,6 +1,7 @@
 import getpass
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -16,6 +17,14 @@ def read_input(script: str) -> str:
     data = _fetch(day_dir)
     path.write_text(data)
     return data
+
+
+def run(part: int, solve, data: str) -> None:
+    start = time.perf_counter()
+    answer = solve(data)
+    secs = time.perf_counter() - start
+    elapsed = f"{secs * 1000:.3f} ms" if secs < 1 else f"{secs:.3f} s"
+    print(f"part {part}: {answer} ({elapsed})")
 
 
 def _fetch(day_dir: Path) -> str:
