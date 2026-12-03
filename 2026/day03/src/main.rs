@@ -1,4 +1,4 @@
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Object {
     Tree,
     Ground,
@@ -31,13 +31,68 @@ fn parse_map(input: &str) -> Vec<Vec<Object>> {
 
 fn part1(input: &str) -> u64 {
     let map = parse_map(input);
-    println!("{:?}", map);
-    todo!()
+    let mut total_squares = 0;
+
+    for r in 0..map.len() {
+        for c in 0..map[r].len() {
+            if map[r][c] != Object::Tree {
+                continue;
+            }
+            // first tree found
+
+            for cn in (c + 1)..map[r].len() {
+                if map[r][cn] != Object::Tree {
+                    continue;
+                }
+                // second tree in row found
+
+                let dist = cn - c; // tree distance
+
+                // now we verify if 2 next trees to make square exist
+                let bot_left = map.get(r + dist).and_then(|r| r.get(c));
+                let bot_right = map.get(r + dist).and_then(|r| r.get(cn));
+                if bot_left == Some(&Object::Tree) && bot_right == Some(&Object::Tree) {
+                    total_squares += 1;
+                }
+            }
+        }
+    }
+
+    total_squares
 }
 
 fn part2(input: &str) -> u64 {
-    let _ = input;
-    todo!()
+    let map = parse_map(input);
+    let rows = map.len() as isize;
+    let cols = map[0].len() as isize;
+
+    let is_tree = |r: isize, c: isize| {
+        usize::try_from(r)
+            .ok()
+            .zip(usize::try_from(c).ok())
+            .and_then(|(r, c)| map.get(r)?.get(c))
+            == Some(&Object::Tree)
+    };
+
+    let mut count = 0;
+    for r in 0..rows {
+        for c in 0..cols {
+            if !is_tree(r, c) {
+                continue;
+            }
+            for dr in 0..rows {
+                for dc in 1..cols {
+                    if is_tree(r + dr, c + dc)
+                        && is_tree(r + dc, c - dr)
+                        && is_tree(r + dr + dc, c + dc - dr)
+                    {
+                        count += 1;
+                    }
+                }
+            }
+        }
+    }
+    count
 }
 
 fn main() {
@@ -50,7 +105,7 @@ fn main() {
 mod tests {
     use super::*;
 
-    const EXAMPLE: &str = "
+    const EASY_SQUARES: &str = "
     #.#.#
     .....
     #.#.#
@@ -58,13 +113,31 @@ mod tests {
     #.#.#
     ";
 
+    const FULL_FILL: &str = "
+    #######
+    #######
+    #######
+    #######
+    #######
+    #######
+    #######";
+
+    const DIAMOND: &str = "
+    ..#..
+    .....
+    #...#
+    .....
+    ..#..
+    ";
+
     #[test]
     fn example1() {
-        assert_eq!(part1(EXAMPLE), 5);
+        assert_eq!(part1(EASY_SQUARES), 5);
     }
 
     #[test]
     fn example2() {
-        assert_eq!(part2(EXAMPLE), 0);
+        assert_eq!(part2(DIAMOND), 1);
+        assert_eq!(part2(FULL_FILL), 196);
     }
 }
