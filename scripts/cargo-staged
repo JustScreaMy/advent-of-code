@@ -66,9 +66,18 @@ def main():
     commands = {"fmt": fmt, "clippy": clippy}
     if len(sys.argv) < 2 or sys.argv[1] not in commands:
         sys.exit(__doc__)
+    to_run = commands[sys.argv[1]](sys.argv[2:])
+    # cargo adds unstaged day folders to Cargo.lock; keep it untouched
+    locks = [Path(c[c.index("--manifest-path") + 1]).with_name("Cargo.lock") for c in to_run if "--manifest-path" in c]
+    saved = {p: p.read_bytes() for p in locks if p.is_file()}
     failed = False
-    for command in commands[sys.argv[1]](sys.argv[2:]):
-        failed |= subprocess.run(command).returncode != 0
+    try:
+        for command in to_run:
+            failed |= subprocess.run(command).returncode != 0
+    finally:
+        for path, content in saved.items():
+            if path.read_bytes() != content:
+                path.write_bytes(content)
     sys.exit(failed)
 
 
